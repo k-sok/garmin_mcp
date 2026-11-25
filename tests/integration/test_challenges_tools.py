@@ -374,6 +374,54 @@ async def test_get_race_predictions_tool(app_with_challenges, mock_garmin_client
 
 
 @pytest.mark.asyncio
+async def test_get_race_predictions_today_keeps_its_shape(app_with_challenges, mock_garmin_client):
+    """Without dates the tool returns today's prediction as before"""
+    mock_garmin_client.get_race_predictions.return_value = {
+        "calendarDate": "2026-11-25", "time5K": 1285, "time10K": 2717,
+        "timeHalfMarathon": 6050, "timeMarathon": 13262,
+    }
+    result = await app_with_challenges.call_tool("get_race_predictions", {})
+    payload = json.loads(result[0][0].text)
+    mock_garmin_client.get_race_predictions.assert_called_once_with()
+    assert payload["prediction_date"] == "2026-11-25"
+    assert payload["predictions"]["marathon"] == {"time": "3:41:02", "time_seconds": 13262}
+
+
+@pytest.mark.asyncio
+async def test_get_race_predictions_range_returns_one_per_day(app_with_challenges, mock_garmin_client):
+    """With both dates the tool asks for the daily predictions and returns each day"""
+    mock_garmin_client.get_race_predictions.return_value = [
+        {"calendarDate": "2026-11-24", "timeMarathon": 13211},
+        {"calendarDate": "2026-11-25", "timeMarathon": 13262},
+    ]
+    result = await app_with_challenges.call_tool(
+        "get_race_predictions", {"start_date": "2026-11-24", "end_date": "2026-11-25"}
+    )
+    payload = json.loads(result[0][0].text)
+    mock_garmin_client.get_race_predictions.assert_called_once_with("2026-11-24", "2026-11-25", "daily")
+    assert [d["prediction_date"] for d in payload["predictions"]] == ["2026-11-24", "2026-11-25"]
+    assert payload["predictions"][0]["predictions"]["marathon"]["time"] == "3:40:11"
+
+
+@pytest.mark.asyncio
+async def test_get_race_predictions_one_date_alone_is_refused(app_with_challenges, mock_garmin_client):
+    """A range needs both ends; Garmin is not asked"""
+    result = await app_with_challenges.call_tool("get_race_predictions", {"start_date": "2026-11-24"})
+    assert "give both start_date and end_date" in result[0][0].text
+    mock_garmin_client.get_race_predictions.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_get_race_predictions_range_error_is_reported(app_with_challenges, mock_garmin_client):
+    """An API failure on a range comes back as an error message"""
+    mock_garmin_client.get_race_predictions.side_effect = Exception("API Error")
+    result = await app_with_challenges.call_tool(
+        "get_race_predictions", {"start_date": "2026-11-01", "end_date": "2026-11-25"}
+    )
+    assert "Error retrieving race predictions" in result[0][0].text
+
+
+@pytest.mark.asyncio
 async def test_get_inprogress_virtual_challenges_tool(app_with_challenges, mock_garmin_client):
     """Test get_inprogress_virtual_challenges tool"""
     # Match the payload shape returned by Garmin for an active expedition.

@@ -118,6 +118,26 @@ def _format_distance(meters: float) -> str:
     return f"{meters:.0f} m"
 
 
+def _curate_prediction(predictions: dict) -> dict:
+    """One day of Garmin's race predictions with human-readable times"""
+    times = (
+        ("5K", "time5K"),
+        ("10K", "time10K"),
+        ("half_marathon", "timeHalfMarathon"),
+        ("marathon", "timeMarathon"),
+    )
+    return {
+        "prediction_date": predictions.get("calendarDate"),
+        "predictions": {
+            name: {
+                "time": _format_time(predictions.get(key)),
+                "time_seconds": predictions.get(key),
+            }
+            for name, key in times
+        },
+    }
+
+
 def _format_timestamp(timestamp_ms: int) -> str:
     """Convert a GMT millisecond timestamp to its UTC date string"""
     if timestamp_ms is None:
@@ -661,41 +681,38 @@ def register_tools(app):
             return f"Error retrieving in-progress badge challenges: {str(e)}"
 
     @app.tool()
-    async def get_race_predictions() -> str:
+    async def get_race_predictions(
+        start_date: str | None = None, end_date: str | None = None
+    ) -> str:
         """Get predicted race times based on current fitness level
 
         Returns Garmin's predictions for 5K, 10K, half marathon, and marathon
         finish times based on the user's recent training data and VO2 max.
+        Without dates it returns today's prediction; with both dates it returns
+        one prediction per day in that range (at most one year).
+
+        Args:
+            start_date: First day of the range in YYYY-MM-DD format (optional)
+            end_date: Last day of the range in YYYY-MM-DD format (optional)
         """
         try:
-            predictions = garmin_client.get_race_predictions()
-            if not predictions:
+            if (start_date is None) != (end_date is None):
+                return "Error retrieving race predictions: give both start_date and end_date, or neither."
+            if start_date is None:
+                predictions = garmin_client.get_race_predictions()
+                if not predictions:
+                    return "No race predictions found."
+                return json.dumps(_curate_prediction(predictions), indent=2)
+
+            days = garmin_client.get_race_predictions(start_date, end_date, "daily")
+            if isinstance(days, dict):
+                days = [days]
+            if not days:
                 return "No race predictions found."
-
-            # Format predictions with human-readable times
-            curated = {
-                "prediction_date": predictions.get("calendarDate"),
-                "predictions": {
-                    "5K": {
-                        "time": _format_time(predictions.get("time5K")),
-                        "time_seconds": predictions.get("time5K"),
-                    },
-                    "10K": {
-                        "time": _format_time(predictions.get("time10K")),
-                        "time_seconds": predictions.get("time10K"),
-                    },
-                    "half_marathon": {
-                        "time": _format_time(predictions.get("timeHalfMarathon")),
-                        "time_seconds": predictions.get("timeHalfMarathon"),
-                    },
-                    "marathon": {
-                        "time": _format_time(predictions.get("timeMarathon")),
-                        "time_seconds": predictions.get("timeMarathon"),
-                    },
-                },
-            }
-
-            return json.dumps(curated, indent=2)
+            return json.dumps(
+                {"predictions": [_curate_prediction(day) for day in days]},
+                indent=2,
+            )
         except Exception as e:
             return f"Error retrieving race predictions: {str(e)}"
 
