@@ -136,6 +136,10 @@
       "description": "Delete a food log entry"
     },
     {
+      "name": "delete_weigh_in",
+      "description": "Delete exactly one weight measurement of a date, by its id"
+    },
+    {
       "name": "delete_weigh_ins",
       "description": "Delete weight measurements for a specific date"
     },

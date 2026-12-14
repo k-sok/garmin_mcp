@@ -158,7 +158,7 @@ Example — the health profile plus recent activities, without the write tools:
 "env": {
   "GARMIN_TOOL_PROFILE": "health",
   "GARMIN_ENABLED_TOOLS": "get_activities,get_activity",
-  "GARMIN_DISABLED_TOOLS": "add_weigh_in,add_weigh_in_with_timestamps,delete_weigh_ins,add_body_composition,add_hydration_data,set_blood_pressure"
+  "GARMIN_DISABLED_TOOLS": "add_weigh_in,add_weigh_in_with_timestamps,delete_weigh_ins,delete_weigh_in,add_body_composition,add_hydration_data,set_blood_pressure"
 }
 ```
 

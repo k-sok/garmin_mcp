@@ -3,7 +3,11 @@ Weight management functions for Garmin Connect MCP Server
 """
 import json
 import datetime
-from typing import Any, Dict, List, Optional, Union
+from typing import Annotated, Any, Dict, List, Optional, Union
+
+from pydantic import Field
+
+from garmin_mcp.write_errors import WriteTracker
 
 # The garmin_client will be set by the main file
 garmin_client = None
@@ -108,6 +112,8 @@ def register_tools(app):
 
             for w in weight_list:
                 measurement = {
+                    # Garmin's id of the weigh-in (samplePk), the handle of delete_weigh_in
+                    "weigh_in_id": w.get("samplePk"),
                     "weight_grams": w.get("weight"),
                     "weight_kg": round(w.get("weight", 0) / 1000, 2) if w.get("weight") else None,
                     "bmi": w.get("bmi"),
@@ -206,6 +212,68 @@ def register_tools(app):
             }, indent=2)
         except Exception as e:
             return f"Error deleting weight measurements: {str(e)}"
+
+    @app.tool()
+    async def delete_weigh_in(
+        date: str,
+        weigh_in_id: Annotated[int, Field(strict=True)],
+        confirm: bool = False,
+    ) -> str:
+        """Delete exactly one weight measurement of a date, by its id
+
+        Permanently removes the one weigh-in whose weigh_in_id (as listed by
+        get_daily_weigh_ins) belongs to that day; the day's other weigh-ins
+        stay. Nothing is deleted when the id is not one of that day's. This
+        cannot be undone. Call once with confirm=false (the default) to
+        preview the measurement, then call again with confirm=true.
+
+        Args:
+            date: Date in YYYY-MM-DD format
+            weigh_in_id: Garmin's integer id of the weigh-in, from get_daily_weigh_ins
+            confirm: Set true after reviewing the preview to perform the deletion
+        """
+        tracker = WriteTracker("delete_weigh_in", "Error deleting weight measurement")
+        try:
+            data = garmin_client.get_daily_weigh_ins(date)
+            measurements = (data or {}).get("dateWeightList") or []
+            chosen = [m for m in measurements if m.get("samplePk") == weigh_in_id]
+            if not chosen:
+                return json.dumps({
+                    "status": "nothing_deleted", "date": date,
+                    "deleted_count": 0,
+                    "message": (
+                        f"No weight measurement with id {weigh_in_id} found for {date}; "
+                        "nothing was deleted"
+                    ),
+                }, indent=2)
+            if not confirm:
+                weight = chosen[0].get("weight")
+                item = {
+                    "weigh_in_id": weigh_in_id,
+                    "weight_kg": round(weight / 1000, 2) if weight is not None else None,
+                    "source_type": chosen[0].get("sourceType"),
+                    "timestamp_gmt": chosen[0].get("timestampGMT"),
+                }
+                return json.dumps({
+                    "status": "needs_confirmation", "date": date,
+                    "measurement": {k: v for k, v in item.items() if v is not None},
+                    "message": (
+                        "This permanently deletes this one weight measurement and cannot be "
+                        "undone. Call again with confirm=true to proceed."
+                    ),
+                }, indent=2)
+
+            tracker.sending()
+            garmin_client.delete_weigh_in(weigh_in_id, date)
+            tracker.committed()
+            return json.dumps({
+                "status": "success",
+                "date": date,
+                "deleted_count": 1,
+                "message": f"Weight measurement deleted for {date}",
+            }, indent=2)
+        except Exception as e:
+            return tracker.error(e)
 
     @app.tool()
     async def add_weigh_in(weight: float, unit_key: str = "kg") -> str:

@@ -78,6 +78,7 @@ HEALTH_TOOLS = CORE_TOOLS | frozenset(
         # weight_management
         "add_weigh_in",
         "add_weigh_in_with_timestamps",
+        "delete_weigh_in",
         "delete_weigh_ins",
         "get_daily_weigh_ins",
         "get_weigh_ins",

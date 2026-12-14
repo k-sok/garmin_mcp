@@ -341,6 +341,144 @@ async def test_get_daily_weigh_ins_tool(app_with_weight, mock_garmin_client):
     mock_garmin_client.get_daily_weigh_ins.assert_called_once_with("2024-01-15")
 
 
+TWO_WEIGH_INS = {"dateWeightList": [
+    {"samplePk": 1111, "weight": 70500, "sourceType": "MANUAL", "timestampGMT": 1705316400000},
+    {"samplePk": 2222, "weight": 70100, "sourceType": "INDEX_SCALE", "timestampGMT": 1705345200000},
+]}
+
+
+@pytest.fixture
+def marked_weight_app(mock_garmin_client):
+    """The weight tools behind the server's tool filter, which marks failed writes as errors"""
+    import garmin_mcp
+
+    weight_management.configure(mock_garmin_client)
+    return weight_management.register_tools(
+        garmin_mcp._ToolFilter(FastMCP("Test Weight Management"), set(), set())
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_daily_weigh_ins_names_the_id_of_each_weigh_in(app_with_weight, mock_garmin_client):
+    mock_garmin_client.get_daily_weigh_ins.return_value = TWO_WEIGH_INS
+
+    result = await app_with_weight.call_tool("get_daily_weigh_ins", {"date": "2024-01-15"})
+
+    measurements = json.loads(result[0][0].text)["measurements"]
+    assert [(m["weigh_in_id"], m["timestamp_gmt"], m["weight_grams"]) for m in measurements] == [
+        (1111, 1705316400000, 70500),
+        (2222, 1705345200000, 70100),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_delete_weigh_in_deletes_exactly_the_one_of_two(app_with_weight, mock_garmin_client):
+    mock_garmin_client.get_daily_weigh_ins.return_value = TWO_WEIGH_INS
+
+    result = await app_with_weight.call_tool(
+        "delete_weigh_in", {"date": "2024-01-15", "weigh_in_id": 2222, "confirm": True}
+    )
+
+    data = json.loads(result[0][0].text)
+    assert data["status"] == "success" and data["deleted_count"] == 1
+    mock_garmin_client.delete_weigh_in.assert_called_once_with(2222, "2024-01-15")
+    mock_garmin_client.delete_weigh_ins.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_delete_weigh_in_of_an_id_of_another_day_deletes_nothing(app_with_weight, mock_garmin_client):
+    mock_garmin_client.get_daily_weigh_ins.return_value = TWO_WEIGH_INS
+
+    result = await app_with_weight.call_tool(
+        "delete_weigh_in", {"date": "2024-01-15", "weigh_in_id": 9999, "confirm": True}
+    )
+
+    data = json.loads(result[0][0].text)
+    assert data["status"] == "nothing_deleted" and data["deleted_count"] == 0
+    mock_garmin_client.delete_weigh_in.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("weight_list", [None, []])
+async def test_delete_weigh_in_of_an_empty_day_deletes_nothing(app_with_weight, mock_garmin_client, weight_list):
+    mock_garmin_client.get_daily_weigh_ins.return_value = {"dateWeightList": weight_list}
+
+    result = await app_with_weight.call_tool(
+        "delete_weigh_in", {"date": "2024-01-15", "weigh_in_id": 1111, "confirm": True}
+    )
+
+    assert json.loads(result[0][0].text)["status"] == "nothing_deleted"
+    mock_garmin_client.delete_weigh_in.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_id", ["123", 1.5, True, None])
+async def test_delete_weigh_in_refuses_an_id_that_is_no_integer(app_with_weight, mock_garmin_client, bad_id):
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    with pytest.raises(ToolError):
+        await app_with_weight.call_tool(
+            "delete_weigh_in", {"date": "2024-01-15", "weigh_in_id": bad_id, "confirm": True}
+        )
+
+    mock_garmin_client.get_daily_weigh_ins.assert_not_called()
+    mock_garmin_client.delete_weigh_in.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_delete_weigh_in_without_confirm_only_previews(app_with_weight, mock_garmin_client):
+    mock_garmin_client.get_daily_weigh_ins.return_value = TWO_WEIGH_INS
+
+    result = await app_with_weight.call_tool(
+        "delete_weigh_in", {"date": "2024-01-15", "weigh_in_id": 1111}
+    )
+
+    data = json.loads(result[0][0].text)
+    assert data["status"] == "needs_confirmation"
+    assert data["measurement"]["weigh_in_id"] == 1111
+    assert data["measurement"]["weight_kg"] == 70.5
+    assert "confirm=true" in data["message"]
+    mock_garmin_client.delete_weigh_in.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_delete_weigh_in_marks_a_failed_delete_as_an_error(marked_weight_app, mock_garmin_client):
+    mock_garmin_client.get_daily_weigh_ins.return_value = TWO_WEIGH_INS
+    mock_garmin_client.delete_weigh_in.side_effect = GarminConnectConnectionError("API Error 500 - boom")
+
+    result = await marked_weight_app.call_tool(
+        "delete_weigh_in", {"date": "2024-01-15", "weigh_in_id": 1111, "confirm": True}
+    )
+
+    assert result.isError is True
+    payload = json.loads(result.content[0].text)
+    assert payload["status"] == "error" and payload["upstream_status"] == 500
+    assert payload["write_committed"] == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_delete_weigh_in_marks_a_failed_read_as_an_error_and_deletes_nothing(
+    marked_weight_app, mock_garmin_client
+):
+    mock_garmin_client.get_daily_weigh_ins.side_effect = GarminConnectConnectionError("API Error 401")
+
+    result = await marked_weight_app.call_tool(
+        "delete_weigh_in", {"date": "2024-01-15", "weigh_in_id": 1111, "confirm": True}
+    )
+
+    assert result.isError is True
+    assert json.loads(result.content[0].text)["write_committed"] is False
+    mock_garmin_client.delete_weigh_in.assert_not_called()
+
+
+def test_delete_weigh_in_is_destructive_and_get_daily_weigh_ins_stays_read_only():
+    from garmin_mcp import tool_annotations as ta
+
+    assert "delete_weigh_in" in ta.DESTRUCTIVE_TOOLS
+    assert "delete_weigh_in" not in ta.READ_ONLY_TOOLS | ta.ADDITIVE_TOOLS
+    assert "get_daily_weigh_ins" in ta.READ_ONLY_TOOLS
+
+
 @pytest.mark.asyncio
 async def test_delete_weigh_ins_tool(app_with_weight, mock_garmin_client):
     """Test delete_weigh_ins tool"""

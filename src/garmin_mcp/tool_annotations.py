@@ -52,6 +52,7 @@ DESTRUCTIVE_TOOLS = frozenset(
         "delete_course",
         "delete_custom_food",
         "delete_food_log",
+        "delete_weigh_in",
         "delete_weigh_ins",
         "delete_workout",
         "delete_workouts",
