@@ -371,6 +371,60 @@ async def test_get_daily_weigh_ins_names_the_id_of_each_weigh_in(app_with_weight
     ]
 
 
+TWO_WEIGH_INS_ONE_DAY = {"dailyWeightSummaries": [{
+    "summaryDate": "2024-01-15",
+    "numOfWeightEntries": 2,
+    "allWeightMetrics": [
+        {"samplePk": 1111, "calendarDate": "2024-01-15", "weight": 70500, "timestampGMT": 1705316400000},
+        {"samplePk": 2222, "calendarDate": "2024-01-15", "weight": 70100, "timestampGMT": 1705345200000},
+    ],
+}]}
+
+
+@pytest.mark.asyncio
+async def test_get_weigh_ins_names_the_id_of_each_weigh_in(app_with_weight, mock_garmin_client):
+    mock_garmin_client.get_weigh_ins.return_value = TWO_WEIGH_INS_ONE_DAY
+
+    result = await app_with_weight.call_tool(
+        "get_weigh_ins", {"start_date": "2024-01-15", "end_date": "2024-01-15"}
+    )
+
+    measurements = json.loads(result[0][0].text)["measurements"]
+    assert len(measurements) == 2
+    assert sorted(m["weigh_in_id"] for m in measurements) == [1111, 2222]
+    for m in measurements:
+        assert {"weigh_in_id", "date", "timestamp_gmt", "weight_grams"} <= set(m)
+
+
+@pytest.mark.asyncio
+async def test_get_weigh_ins_and_get_daily_weigh_ins_name_the_same_id(app_with_weight, mock_garmin_client):
+    mock_garmin_client.get_weigh_ins.return_value = TWO_WEIGH_INS_ONE_DAY
+    mock_garmin_client.get_daily_weigh_ins.return_value = {"dateWeightList": [
+        {"samplePk": 1111, "weight": 70500, "timestampGMT": 1705316400000},
+        {"samplePk": 2222, "weight": 70100, "timestampGMT": 1705345200000},
+    ]}
+
+    ranged = await app_with_weight.call_tool(
+        "get_weigh_ins", {"start_date": "2024-01-15", "end_date": "2024-01-15"}
+    )
+    daily = await app_with_weight.call_tool("get_daily_weigh_ins", {"date": "2024-01-15"})
+
+    def by_time(result):
+        return {
+            m["timestamp_gmt"]: m["weigh_in_id"]
+            for m in json.loads(result[0][0].text)["measurements"]
+        }
+
+    assert by_time(ranged) == by_time(daily) == {1705316400000: 1111, 1705345200000: 2222}
+
+
+def test_get_weigh_ins_stays_read_only():
+    from garmin_mcp import tool_annotations as ta
+
+    assert "get_weigh_ins" in ta.READ_ONLY_TOOLS
+    assert "get_weigh_ins" not in ta.ADDITIVE_TOOLS | ta.DESTRUCTIVE_TOOLS
+
+
 @pytest.mark.asyncio
 async def test_delete_weigh_in_deletes_exactly_the_one_of_two(app_with_weight, mock_garmin_client):
     mock_garmin_client.get_daily_weigh_ins.return_value = TWO_WEIGH_INS

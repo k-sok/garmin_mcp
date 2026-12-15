@@ -56,6 +56,8 @@ def register_tools(app):
 
             for w in all_measurements:
                 measurement = {
+                    # Garmin's id of the weigh-in (samplePk), the same id get_daily_weigh_ins names
+                    "weigh_in_id": w.get("samplePk"),
                     "date": w.get("calendarDate"),
                     "weight_grams": w.get("weight"),
                     "weight_kg": round(w.get("weight", 0) / 1000, 2) if w.get("weight") else None,
