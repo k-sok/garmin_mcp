@@ -71,16 +71,52 @@ GUARDED = [
 
 # String parameters of writing tools that never become part of a URL: free text,
 # keys matched against Garmin's own list, and local file paths.
+# Free text, names, units and body values that never reach a URL path, per tool:
+# a new parameter of the same name on another tool must be classified again.
 NOT_ADDRESSES = {
-    "activity_name", "activity_type", "brand_name", "calculation_method",
-    "course_name", "description", "event_type", "food_name", "format",
-    "gpx_path", "hr_zone", "name", "notes", "output_dir", "output_path",
-    "path", "serving_unit", "source", "sport", "time_zone", "type_key",
-    "unit_key",
-    # body timestamps, parsed by garminconnect
-    "date_timestamp", "gmt_timestamp", "timestamp",
-    # HH:MM, checked by create_manual_activity itself
-    "start_time",
+    ('add_hydration_data', 'timestamp'),
+    ('add_weigh_in', 'unit_key'),
+    ('add_weigh_in_with_timestamps', 'date_timestamp'),
+    ('add_weigh_in_with_timestamps', 'gmt_timestamp'),
+    ('add_weigh_in_with_timestamps', 'unit_key'),
+    ('create_custom_food', 'brand_name'),
+    ('create_custom_food', 'food_name'),
+    ('create_custom_food', 'serving_unit'),
+    ('create_manual_activity', 'activity_name'),
+    ('create_manual_activity', 'start_time'),
+    ('create_manual_activity', 'time_zone'),
+    ('create_manual_activity', 'type_key'),
+    ('create_run_interval_workout', 'hr_zone'),
+    ('create_run_interval_workout', 'name'),
+    ('create_run_workout', 'hr_zone'),
+    ('create_run_workout', 'name'),
+    ('create_strength_workout', 'name'),
+    ('create_walk_run_workout', 'hr_zone'),
+    ('create_walk_run_workout', 'name'),
+    ('create_z2_walk_workout', 'name'),
+    ('download_activity_file', 'format'),
+    ('download_activity_file', 'output_dir'),
+    ('download_course_gpx', 'output_path'),
+    ('log_custom_food', 'source'),
+    ('log_food', 'name'),
+    ('set_activity_description', 'description'),
+    ('set_activity_event_type', 'event_type'),
+    ('set_activity_name', 'activity_name'),
+    ('set_activity_type', 'type_key'),
+    ('set_blood_pressure', 'notes'),
+    ('set_fit_download_dir', 'path'),
+    ('set_heart_rate_zones', 'calculation_method'),
+    ('set_heart_rate_zones', 'sport'),
+    ('update_custom_food', 'brand_name'),
+    ('update_custom_food', 'food_name'),
+    ('update_custom_food', 'serving_unit'),
+    ('upload_course', 'activity_type'),
+    ('upload_course', 'course_name'),
+    ('upload_course', 'description'),
+    ('upload_course', 'gpx_path'),
+    ('upsert_and_log', 'brand_name'),
+    ('upsert_and_log', 'food_name'),
+    ('upsert_and_log', 'serving_unit'),
 }
 
 BAD_VALUES = [
@@ -152,7 +188,7 @@ def test_every_string_parameter_of_a_writing_tool_is_classified():
             types = [schema.get("type")] + [s.get("type") for s in schema.get("anyOf", [])]
             if "string" not in types:
                 continue
-            if (tool.name, param) not in guarded and param not in NOT_ADDRESSES:
+            if (tool.name, param) not in guarded and (tool.name, param) not in NOT_ADDRESSES:
                 unclassified.append((tool.name, param))
 
     assert unclassified == []

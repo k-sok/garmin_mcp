@@ -3,13 +3,13 @@
 Several of these values end up in a Garmin URL path, and the HTTP library
 normalises a path before sending it, so a value holding path or query syntax
 would change which request is made. Tools check them before talking to Garmin.
-Error messages do not repeat a rejected id.
+Error messages do not repeat a rejected value.
 """
 import datetime
 import re
 from typing import Union
 
-_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 # Garmin's own ids are 32 hex characters (with or without dashes) and FatSecret
 # ids are digits; the allowlist is wider than both but holds no URL syntax.
 _ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -27,7 +27,7 @@ def validate_date(value: str, field: str = "date") -> str:
             return value
         except ValueError:
             pass
-    raise ValueError(f"Invalid {field} {value!r}: expected YYYY-MM-DD")
+    raise ValueError(f"Invalid {field}: expected YYYY-MM-DD")
 
 
 def validate_id(value: str, field: str) -> str:
