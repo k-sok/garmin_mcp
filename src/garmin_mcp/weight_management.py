@@ -8,6 +8,7 @@ from typing import Annotated, Any, Dict, List, Optional, Union
 from pydantic import Field
 
 from garmin_mcp.write_errors import WriteTracker
+from garmin_mcp.ids import validate_date
 
 # The garmin_client will be set by the main file
 garmin_client = None
@@ -154,6 +155,7 @@ def register_tools(app):
             confirm: Set true after reviewing the preview to perform the deletion
         """
         try:
+            validate_date(date, "date")
             if not confirm:
                 data = garmin_client.get_daily_weigh_ins(date)
                 measurements = (data or {}).get("dateWeightList") or []
@@ -236,6 +238,7 @@ def register_tools(app):
         """
         tracker = WriteTracker("delete_weigh_in", "Error deleting weight measurement")
         try:
+            validate_date(date, "date")
             data = garmin_client.get_daily_weigh_ins(date)
             measurements = (data or {}).get("dateWeightList") or []
             chosen = [m for m in measurements if m.get("samplePk") == weigh_in_id]

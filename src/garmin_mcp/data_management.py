@@ -5,6 +5,7 @@ import json
 import math
 import datetime
 from typing import Any, Dict, List, Optional, Union
+from garmin_mcp.ids import validate_date
 
 # The garmin_client will be set by the main file
 garmin_client = None
@@ -53,6 +54,7 @@ def register_tools(app):
             bmi: Body Mass Index
         """
         try:
+            validate_date(date, "date")
             # garminconnect 0.3.2 writes these as FIT uint16 values scaled by
             # 100. 0xFFFF is the invalid-value sentinel, not a numeric mass.
             for field, value in {
@@ -122,6 +124,7 @@ def register_tools(app):
             timestamp: Timestamp in YYYY-MM-DDThh:mm:ss.sss format
         """
         try:
+            validate_date(cdate, "cdate")
             result = garmin_client.add_hydration_data(
                 value_in_ml=value_in_ml,
                 cdate=cdate,

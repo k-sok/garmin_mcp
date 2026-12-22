@@ -5,6 +5,7 @@ Gear management functions for Garmin Connect MCP Server
 import json
 import logging
 from typing import Any, Dict, List, Optional, Union
+from garmin_mcp.ids import validate_id
 
 # The garmin_client will be set by the main file
 garmin_client = None
@@ -239,6 +240,7 @@ def register_tools(app):
             gear_uuid: UUID of the gear to add (get from get_gear)
         """
         try:
+            validate_id(gear_uuid, "gear_uuid")
             garmin_client.add_gear_to_activity(gear_uuid, activity_id)
 
             return json.dumps(
@@ -269,6 +271,7 @@ def register_tools(app):
             gear_uuid: UUID of the gear to remove
         """
         try:
+            validate_id(gear_uuid, "gear_uuid")
             garmin_client.remove_gear_from_activity(gear_uuid, activity_id)
 
             return json.dumps(
