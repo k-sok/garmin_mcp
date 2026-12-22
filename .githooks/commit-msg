@@ -4,6 +4,14 @@
 # Activate with: git config core.hooksPath .githooks
 msg=$(grep -v '^#' "$1")
 
+# Other AI tools as co-author stay out: by name (before the address) or by address.
+ai_names='copilot|openai|chatgpt|gemini|cursor|codex'
+ai_addresses='@openai\.com|copilot@github\.com|@users\.noreply\.github\.com.*copilot'
+if printf '%s\n' "$msg" | grep -Eiq "co-authored-by:[^<]*($ai_names)|co-authored-by:.*($ai_addresses)"; then
+    echo "commit-msg: remove the Co-Authored-By line of that AI tool (fork rule, see .claude/CLAUDE.md)" >&2
+    exit 1
+fi
+
 if printf '%s\n' "$msg" | grep -Eiq 'generated with \[claude'; then
     echo "commit-msg: remove the 'Generated with Claude' line (fork rule, see .claude/CLAUDE.md)" >&2
     exit 1

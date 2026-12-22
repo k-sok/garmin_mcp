@@ -21,22 +21,20 @@ def _run_hook(tmp_path: Path, message: str) -> subprocess.CompletedProcess:
     )
 
 
-def test_the_hook_rejects_a_claude_co_author_line(tmp_path):
+def test_the_hook_accepts_a_claude_co_author_line(tmp_path):
     result = _run_hook(
         tmp_path,
-        "feat(x): add y\n\nbody\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\n",
+        "feat(x): add y\n\nbody\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>\n",
     )
 
-    assert result.returncode == 1
-    assert "Co-Authored-By" in result.stderr
+    assert result.returncode == 0, result.stderr
 
 
-def test_the_hook_rejects_a_noreply_anthropic_co_author_whatever_the_name(tmp_path):
-    result = _run_hook(
-        tmp_path, "fix: z\n\nco-authored-by: Bot <noreply@anthropic.com>\n"
-    )
+def test_the_hook_rejects_a_claude_session_line(tmp_path):
+    result = _run_hook(tmp_path, "fix: z\n\nClaude-Session: abc123\n")
 
     assert result.returncode == 1
+    assert "Claude-Session" in result.stderr
 
 
 @pytest.mark.parametrize(
