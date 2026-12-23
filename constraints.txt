@@ -34,7 +34,7 @@ curl-cffi==0.15.0
     # via garminconnect
 fitparse==1.2.0
     # via garmin-mcp
-garminconnect==0.3.5
+garminconnect==0.3.22
     # via garmin-mcp
 h11==0.16.0
     # via
@@ -116,6 +116,8 @@ typing-inspection==0.4.2
     # via
     #   mcp
     #   pydantic
+tzdata==2026.6 ; sys_platform == 'win32'
+    # via garminconnect
 ua-generator==2.0.24
     # via garminconnect
 urllib3==2.8.0

@@ -75,9 +75,9 @@ Run the full suite (not just the changed module) to catch regressions.
 ## Key version constraints
 
 ```
-garminconnect==0.3.5   ← pinned; upgrade is a design decision
+garminconnect==0.3.22   ← pinned; upgrade is a design decision
 mcp>=1.30.0,<2         ← mcp 2.x renamed FastMCP; cap until ported
-requires-python>=3.12  ← garminconnect 0.3.5 needs 3.12 (raised from 3.10)
+requires-python>=3.12  ← garminconnect 0.3.22 needs 3.12 (raised from 3.10)
 ```
 
 ## Design decisions — always ask the user
