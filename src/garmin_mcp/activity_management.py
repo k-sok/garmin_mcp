@@ -207,6 +207,9 @@ def register_tools(app):
                               observed in practice in any activity back to 2012
                               (oldest activities sampled on this account)
 
+        An activity includes training_effect_label (e.g. TEMPO, LACTATE_THRESHOLD,
+        VO2MAX, ANAEROBIC_CAPACITY, AEROBIC_BASE, RECOVERY) when Garmin sets one.
+
         Args:
             start_date: Start date in YYYY-MM-DD format
             end_date: End date in YYYY-MM-DD format
@@ -278,6 +281,9 @@ def register_tools(app):
                 }
                 # Remove None values
                 activity = {k: v for k, v in activity.items() if v is not None}
+                label = a.get('trainingEffectLabel')
+                if isinstance(label, str):
+                    activity["training_effect_label"] = label
                 curated["activities"].append(activity)
 
             return json.dumps(curated, indent=2)

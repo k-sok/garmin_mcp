@@ -70,6 +70,46 @@ async def test_get_activities_by_date_handles_null_activity_type(
 
 
 @pytest.mark.asyncio
+async def test_get_activities_by_date_names_the_training_effect_label(
+    app_with_activity_management, mock_garmin_client
+):
+    mock_garmin_client.connectapi.return_value = [
+        {"activityId": 123, "trainingEffectLabel": "LACTATE_THRESHOLD"}
+    ]
+
+    result = await app_with_activity_management.call_tool(
+        "get_activities_by_date",
+        {"start_date": "2024-01-08", "end_date": "2024-01-15"},
+    )
+
+    data = json.loads(result[0][0].text)
+    assert data["activities"] == [
+        {"id": 123, "training_effect_label": "LACTATE_THRESHOLD"}
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "extra",
+    [{}, {"trainingEffectLabel": None}, {"trainingEffectLabel": 3},
+     {"trainingEffectLabel": {"key": "TEMPO"}}],
+    ids=["absent", "null", "number", "object"],
+)
+async def test_get_activities_by_date_omits_a_missing_or_non_string_label(
+    app_with_activity_management, mock_garmin_client, extra
+):
+    mock_garmin_client.connectapi.return_value = [{"activityId": 123, **extra}]
+
+    result = await app_with_activity_management.call_tool(
+        "get_activities_by_date",
+        {"start_date": "2024-01-08", "end_date": "2024-01-15"},
+    )
+
+    data = json.loads(result[0][0].text)
+    assert data["activities"] == [{"id": 123}]
+
+
+@pytest.mark.asyncio
 async def test_get_activities_by_date_with_type(app_with_activity_management, mock_garmin_client):
     """Test get_activities_by_date tool with activity type filter"""
     filtered_activities = [MOCK_ACTIVITIES[0]]  # Only running activities
