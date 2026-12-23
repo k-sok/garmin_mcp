@@ -711,6 +711,12 @@ def init_api(email, password, tokenstore=None, tokenstore_base64=None, is_cn=Non
         # message hid all of that (#335).
         token_problem = token_utils.describe_token_failure(tokenstore, token_error)
 
+        # A path the library refuses: a password login could not save there
+        # either, so do not spend one.
+        if token_utils.token_path_problem(tokenstore):
+            print(f"ERROR: {token_problem}", file=sys.stderr)
+            return None
+
         # The server never prompts for credentials; a TTY does not supply them.
         if not email or not password:
             print(
@@ -744,7 +750,9 @@ def init_api(email, password, tokenstore=None, tokenstore_base64=None, is_cn=Non
             result1, result2 = garmin.client.login(email, password, return_on_mfa=True)
             if result1 == "needs_mfa":
                 mfa_code = get_mfa()
-                garmin.resume_login(result2, mfa_code)
+                # Not Garmin.resume_login: it also loads the profile and raises
+                # when that fails, before the issued tokens are saved.
+                garmin.client.resume_login(result2, mfa_code)
             # Save Oauth1 and Oauth2 token files to directory for next login
             garmin.client.dump(tokenstore)
             # Restrict the freshly written tokens to owner-only. These are

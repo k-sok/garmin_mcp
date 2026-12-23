@@ -23,6 +23,7 @@ from garmin_mcp.token_utils import (
     get_token_path,
     get_token_base64_path,
     token_exists,
+    token_path_problem,
     validate_tokens,
     get_token_info,
     resolve_token_path,
@@ -137,6 +138,12 @@ def authenticate(token_path: str, token_base64_path: str, force_reauth: bool = F
     token_path = resolve_token_path(token_path)
     token_base64_path = resolve_token_path(token_base64_path)
 
+    # Before asking for a password: tokens could not be saved there anyway.
+    path_problem = token_path_problem(token_path)
+    if path_problem:
+        print(f"\n✗ {path_problem}", file=sys.stderr)
+        return False
+
     # Check if tokens already exist and are valid
     if not force_reauth and token_exists(token_path):
         print(f"\nChecking existing tokens in '{token_path}'...")
@@ -179,10 +186,19 @@ def authenticate(token_path: str, token_base64_path: str, force_reauth: bool = F
 
         if result1 == "needs_mfa":
             mfa_code = get_mfa()
-            garmin.resume_login(result2, mfa_code)
+            # The client's own resume_login: Garmin.resume_login also loads the
+            # profile and raises when that fails, losing the issued tokens.
+            garmin.client.resume_login(result2, mfa_code)
 
         # Save tokens to directory
-        garmin.client.dump(token_path)
+        try:
+            garmin.client.dump(token_path)
+        except ValueError:
+            problem = token_path_problem(token_path)
+            if not problem:
+                raise
+            print(f"\n✗ {problem}", file=sys.stderr)
+            return False
         _secure_token_dir(token_path)
         print(f"\n✓ OAuth tokens saved to: {token_path}")
 
@@ -220,6 +236,7 @@ def authenticate(token_path: str, token_base64_path: str, force_reauth: bool = F
             )
             print(f"  {name_or_err}", file=sys.stderr)
             print("  Token files were retained. Resolve the reported error and retry loading them.", file=sys.stderr)
+            print("  No new login is needed: run 'garmin-mcp-auth --verify' later.", file=sys.stderr)
             return False
 
         print(f"✓ Authentication successful!")
@@ -503,7 +520,8 @@ def verify_tokens(token_path: str, is_cn: bool = False) -> bool:
         return True
     else:
         print(f"✗ Tokens are invalid: {info['error']}")
-        print("\nRun 'garmin-mcp-auth --force-reauth' to re-authenticate.")
+        if not token_path_problem(token_path):
+            print("\nRun 'garmin-mcp-auth --force-reauth' to re-authenticate.")
         return False
 
 
@@ -550,6 +568,11 @@ def diagnose_tokens(token_path: str | None, is_cn: bool) -> bool:
     region = "garmin.cn" if is_cn else "garmin.com"
     print(f"  Region               : {region} (GARMIN_IS_CN={os.getenv('GARMIN_IS_CN') or '(not set)'})")
     print(f"  The MCP server loads tokens only from {TOKEN_FILE_NAME} in the directory above.")
+
+    path_problem = token_path_problem(info["path"])
+    if path_problem:
+        print(f"\n✗ {path_problem}")
+        return False
 
     if not info["has_token_file"] or info["token_file_error"]:
         print("\n✗ The server cannot load tokens from this directory.")

@@ -35,7 +35,8 @@ logger = logging.getLogger(__name__)
 _MAX_BODY_CHARS = 500
 
 # garminconnect raises GarminConnectConnectionError("API Error <status> - <msg>")
-# for any HTTP status >= 400; the response object itself is not attached.
+# for any HTTP status >= 400. The status is read from that message; the
+# attached ``response`` is not used here, so its raw body stays out of results.
 _API_ERROR_RE = re.compile(r"API Error (\d{3})(?: - (.*))?", re.DOTALL)
 
 

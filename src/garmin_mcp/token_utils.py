@@ -11,6 +11,7 @@ from garminconnect import (
     GarminConnectConnectionError,
     GarminConnectTooManyRequestsError,
 )
+from garminconnect.client import token_file_path
 
 # The one file garminconnect reads from the token directory.
 TOKEN_FILE_NAME = "garmin_tokens.json"
@@ -26,6 +27,24 @@ def resolve_token_path(path: str) -> str:
     expanded = os.path.expandvars(path)
     expanded = expanded.replace("${HOME}", os.path.expanduser("~"))
     return os.path.expanduser(expanded)
+
+
+def token_path_problem(path: str) -> str:
+    """Say why garminconnect refuses to load or save tokens at ``path``, or "".
+
+    The library rejects a symbolic link anywhere in the path (unless root owns
+    it). ``Garmin.login`` swallows that refusal, so without this check it looks
+    like a rejected token and a new login is suggested, which cannot help.
+    """
+    try:
+        token_file_path(resolve_token_path(path))
+    except ValueError as exc:
+        return (
+            f"The token path cannot be used: {exc}. Point GARMINTOKENS (or "
+            "--token-path) at the real directory, with no symbolic link in the "
+            "path; logging in again does not help."
+        )
+    return ""
 
 
 def secure_token_dir(path: str) -> None:
@@ -194,6 +213,10 @@ def validate_tokens(token_path: str = None, is_cn: bool = False) -> Tuple[bool, 
     # Check if tokens exist
     if not token_exists(token_path):
         return False, f"Token directory not found: {token_path}"
+
+    path_problem = token_path_problem(token_path)
+    if path_problem:
+        return False, path_problem
 
     # Suppress stderr during validation to avoid confusing library error messages
     old_stderr = sys.stderr
@@ -384,6 +407,10 @@ def describe_token_failure(token_path: str, error: BaseException) -> str:
     wrote to a different path. So the explanation comes from the directory
     state first and from the exception second.
     """
+    path_problem = token_path_problem(token_path)
+    if path_problem:
+        return path_problem
+
     info = inspect_token_store(token_path)
     where = f"'{info['path']}' ({info['source']})"
     text = str(error).strip()

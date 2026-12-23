@@ -1046,6 +1046,15 @@ sends `Sec-Fetch-Site: same-origin` and uses a 1-based `start`. With
 directly the way Connect's Goals page does, and uses the library call only as
 a fallback.
 
+### The token directory is a symbolic link
+
+garminconnect does not load or save tokens through a symbolic link anywhere in
+the token path (links owned by root are allowed), so that a planted link cannot
+redirect your tokens. If your `~/.garminconnect` or one of its parent folders is
+a link, set `GARMINTOKENS` (or `--token-path`) to the real directory, for
+example the output of `realpath ~/.garminconnect`. Logging in again does not
+help.
+
 ### "Failed to spawn process: No such file or directory"
 
 If Claude Desktop can't find `uvx`, it's because `uvx` is not in the PATH that Claude Desktop uses. To fix this:
